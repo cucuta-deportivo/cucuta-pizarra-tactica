@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ModalExportar } from '../components/ui/ModalExportar';
+import { geometriaCampo } from '../utils/coordenadas';
 import { useAlineacionStore } from '../store/alineacionStore';
 import { sembrarPlantilla } from './fixturePlantilla';
 import { generarId } from '../utils/id';
@@ -65,7 +66,7 @@ const elementos = () => ({
   canvas: null,
   ancho: 400,
   alto: 260,
-  orientacion: 'horizontal' as const,
+  geometria: geometriaCampo('horizontal', 'completo', false),
 });
 const ventana = (abierto = true) => <ModalExportar abierto={abierto} onCerrar={() => {}} obtenerElementos={elementos} />;
 

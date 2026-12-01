@@ -39,7 +39,7 @@ import type { ColorObjeto, Orientacion, Posicion, PuntoNormalizado, TipoObjeto, 
 import { ANCHO_CAMPO_M, COLORES_OBJETO, PAUSA_GRABACION_MS, RADIO_ZONA_PX } from '../../utils/constantes';
 import { posicionEfectivaBalon } from '../../utils/balon';
 import { muestrearRuta, puntosDeControl, segmentoEnPunto, trayectoriaDe } from '../../utils/trayectorias';
-import { geometriaCampo, medidasCampo } from '../../utils/coordenadas';
+import { geometriaCampo, medidasCampo, type GeometriaCampo } from '../../utils/coordenadas';
 import {
   generarPuntosFila,
   generarPuntosRejilla,
@@ -76,7 +76,8 @@ export interface ElementosExportacion {
   canvas: HTMLCanvasElement | null;
   ancho: number;
   alto: number;
-  orientacion: Orientacion;
+  /** Cómo se dibuja el campo: la exportación coloca todo con la misma geometría que la pantalla. */
+  geometria: GeometriaCampo;
 }
 
 export interface CampoHandle {
@@ -344,7 +345,7 @@ export const Campo = forwardRef<CampoHandle>(function Campo(_props, ref) {
   useImperativeHandle(ref, () => ({
     obtenerElementosExportacion: () => {
       if (!svgRef.current) return null;
-      return { svg: svgRef.current, canvas: canvasRef.current, ancho: dimensionesCampo.ancho, alto: dimensionesCampo.alto, orientacion: geometria.orientacion };
+      return { svg: svgRef.current, canvas: canvasRef.current, ancho: dimensionesCampo.ancho, alto: dimensionesCampo.alto, geometria };
     },
   }));
 

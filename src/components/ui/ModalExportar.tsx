@@ -90,7 +90,7 @@ export function ModalExportar({ abierto, onCerrar, obtenerElementos }: ModalExpo
         canvasDibujo: elementos.canvas,
         anchoContenedor: elementos.ancho,
         altoContenedor: elementos.alto,
-        orientacion: elementos.orientacion,
+        geometria: elementos.geometria,
         // La de la alineación, no la activa: una de Sub-15 abierta desde Sub-17 sale como Sub-15.
         categoria: categorias.find((c) => c.id === alineacion.categoriaId)?.nombre ?? null,
         incluirFotos: incluirFotos && hayFotos,

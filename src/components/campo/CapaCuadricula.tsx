@@ -1,11 +1,13 @@
 import { useMemo } from 'react';
-import type { ColorCelda, CuadriculaCampo, Orientacion } from '../../types';
+import type { ColorCelda, CuadriculaCampo } from '../../types';
 import { claveCelda } from '../../utils/anexoA';
 import { ETIQUETAS_CARRILES_5 } from '../../utils/constantes';
+import { datosAPantalla, type GeometriaCampo } from '../../utils/coordenadas';
 
 interface CapaCuadriculaProps {
   cuadricula: CuadriculaCampo;
-  orientacion: Orientacion;
+  /** La misma geometría que las fichas: la cuadrícula va pegada al campo, no a la pantalla. */
+  geometria: GeometriaCampo;
   interactiva: boolean;
   onPintarCelda: (columna: number, fila: number) => void;
 }
@@ -16,27 +18,39 @@ const COLOR_CELDA_HEX: Record<ColorCelda, string> = {
   azul: '#3B82F6',
 };
 
-function estiloCelda(col: number, fila: number, columnas: number, filas: number, orientacion: Orientacion) {
-  const x0 = (col / columnas) * 100;
-  const x1 = ((col + 1) / columnas) * 100;
-  const y0 = (fila / filas) * 100;
-  const y1 = ((fila + 1) / filas) * 100;
-  // Mismo criterio de intercambio de ejes que `porcentajeAPixeles`: en horizontal,
-  // el eje de columnas (ancho de banda) pasa a la pantalla en vertical y viceversa.
-  if (orientacion === 'vertical') {
-    return { left: `${x0}%`, top: `${y0}%`, width: `${x1 - x0}%`, height: `${y1 - y0}%` };
-  }
-  return { left: `${y0}%`, top: `${x0}%`, width: `${y1 - y0}%`, height: `${x1 - x0}%` };
+/** En porcentaje de la caja: así no hace falta medirla. */
+const CAJA_EN_PORCENTAJE = { ancho: 100, alto: 100 };
+
+/**
+ * Punto de la rejilla en la caja del campo. Las columnas van a lo ancho del campo
+ * (banda a banda: con 5 columnas, del carril del lateral izquierdo al del derecho) y
+ * las filas a lo largo de lo que se ve, desde nuestro lado. Pasa por la misma
+ * geometría que las fichas: con el campo girado o «Girar 180°», cada celda pintada y
+ * cada carril siguen en su sitio del campo.
+ */
+function enCaja(fraccionCol: number, fraccionFila: number, geometria: GeometriaCampo): { x: number; y: number } {
+  const { desde, hasta } = geometria.ventana;
+  return datosAPantalla({ x: fraccionCol * 100, y: desde + fraccionFila * (hasta - desde) }, CAJA_EN_PORCENTAJE, geometria);
 }
 
-/** Mismo intercambio de ejes que `estiloCelda`, para un punto de intersección en vez de un rectángulo. */
-function estiloPunto(fraccionCol: number, fraccionFila: number, orientacion: Orientacion) {
-  const x = fraccionCol * 100;
-  const y = fraccionFila * 100;
-  return orientacion === 'vertical' ? { left: `${x}%`, top: `${y}%` } : { left: `${y}%`, top: `${x}%` };
+function estiloCelda(col: number, fila: number, columnas: number, filas: number, geometria: GeometriaCampo) {
+  const a = enCaja(col / columnas, fila / filas, geometria);
+  const b = enCaja((col + 1) / columnas, (fila + 1) / filas, geometria);
+  return {
+    left: `${Math.min(a.x, b.x)}%`,
+    top: `${Math.min(a.y, b.y)}%`,
+    width: `${Math.abs(b.x - a.x)}%`,
+    height: `${Math.abs(b.y - a.y)}%`,
+  };
 }
 
-export function CapaCuadricula({ cuadricula, orientacion, interactiva, onPintarCelda }: CapaCuadriculaProps) {
+/** Un punto de intersección de la rejilla. */
+function estiloPunto(fraccionCol: number, fraccionFila: number, geometria: GeometriaCampo) {
+  const p = enCaja(fraccionCol, fraccionFila, geometria);
+  return { left: `${p.x}%`, top: `${p.y}%` };
+}
+
+export function CapaCuadricula({ cuadricula, geometria, interactiva, onPintarCelda }: CapaCuadriculaProps) {
   const { preset, columnas, filas, opacidad, estiloLinea, mostrarEtiquetas, celdasPintadas } = cuadricula;
 
   const celdas = useMemo(() => {
@@ -79,7 +93,7 @@ export function CapaCuadricula({ cuadricula, orientacion, interactiva, onPintarC
             key={clave}
             className={`absolute ${claseBorde} border-white/40 ${interactiva ? 'pointer-events-auto cursor-pointer' : ''}`}
             style={{
-              ...estiloCelda(col, fila, columnas, filas, orientacion),
+              ...estiloCelda(col, fila, columnas, filas, geometria),
               borderWidth: estiloLinea === 'puntos' ? 0 : preset === 'mitades' ? 2 : 1,
               backgroundColor: colorPintado ? COLOR_CELDA_HEX[colorPintado] : 'transparent',
               opacity: colorPintado ? 0.22 : opacidad,
@@ -100,7 +114,7 @@ export function CapaCuadricula({ cuadricula, orientacion, interactiva, onPintarC
         <span
           key={`punto-${col}-${fila}`}
           className="absolute h-1 w-1 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white/40"
-          style={estiloPunto(col / columnas, fila / filas, orientacion)}
+          style={estiloPunto(col / columnas, fila / filas, geometria)}
         />
       ))}
     </div>

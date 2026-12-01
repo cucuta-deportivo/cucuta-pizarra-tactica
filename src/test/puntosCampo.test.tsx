@@ -9,7 +9,7 @@ import type { Orientacion } from '../types';
  * exportado. Campo de 68 × 105 m; los penaltis a 11 m de cada portería.
  */
 function puntos(orientacion: Orientacion, rotado180 = false) {
-  const { container } = render(<LineasCampo orientacion={orientacion} rotado180={rotado180} />);
+  const { container } = render(<LineasCampo orientacion={orientacion} invertirLargo={rotado180} />);
   return Array.from(container.querySelectorAll('circle'))
     .filter((c) => c.getAttribute('r') === '0.42')
     .map((c) => ({

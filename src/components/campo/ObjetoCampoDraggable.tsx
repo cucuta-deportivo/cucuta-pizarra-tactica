@@ -1,5 +1,6 @@
 import { useRef, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { useDragEnCampo } from '../../hooks/useDragEnCampo';
+import { useEscalaCampo } from '../../hooks/useCampoEscala';
 import { IconoObjeto } from './IconoObjeto';
 import { COLORES_OBJETO, ETIQUETAS_OBJETO, TIPOS_OBJETO_ROTABLES } from '../../utils/constantes';
 import type { ObjetoCampo } from '../../types';
@@ -37,6 +38,10 @@ export function ObjetoCampoDraggable({ objeto, seleccionado, deshabilitado, onSe
     deshabilitado,
   );
   const rotable = TIPOS_OBJETO_ROTABLES.has(objeto.tipo);
+  // El ángulo se guarda respecto al campo; con el campo girado (F5.6) se dibuja girado con él.
+  const { geometria } = useEscalaCampo();
+  const giro = geometria.giroGrados;
+  const rotacionEnPantalla = objeto.rotacion + giro;
   const contenedorRef = useRef<HTMLDivElement>(null);
   const rotandoRef = useRef(false);
   const pulsacionLargaRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -91,7 +96,7 @@ export function ObjetoCampoDraggable({ objeto, seleccionado, deshabilitado, onSe
       if (!rotandoRef.current) return;
       const dx = e.clientX - centroX;
       const dy = e.clientY - centroY;
-      onRotar(Math.round(normalizarAngulo((Math.atan2(dx, -dy) * 180) / Math.PI)));
+      onRotar(Math.round(normalizarAngulo((Math.atan2(dx, -dy) * 180) / Math.PI - giro)));
     }
     function soltar(): void {
       rotandoRef.current = false;
@@ -115,7 +120,7 @@ export function ObjetoCampoDraggable({ objeto, seleccionado, deshabilitado, onSe
     }
   }
 
-  const anguloRad = (objeto.rotacion * Math.PI) / 180;
+  const anguloRad = (rotacionEnPantalla * Math.PI) / 180;
   const tiradorX = RADIO_TIRADOR_ROTACION * Math.sin(anguloRad);
   const tiradorY = -RADIO_TIRADOR_ROTACION * Math.cos(anguloRad);
 
@@ -136,7 +141,7 @@ export function ObjetoCampoDraggable({ objeto, seleccionado, deshabilitado, onSe
         ref={contenedorRef}
         className={`relative rounded-full ${seleccionado ? 'ring-2 ring-club-rojo ring-offset-2 ring-offset-transparent' : ''}`}
       >
-        <IconoObjeto tipo={objeto.tipo} color={COLORES_OBJETO[objeto.color]} rotacion={objeto.rotacion} />
+        <IconoObjeto tipo={objeto.tipo} color={COLORES_OBJETO[objeto.color]} rotacion={rotacionEnPantalla} />
         {seleccionado && rotable && (
           <div
             role="slider"

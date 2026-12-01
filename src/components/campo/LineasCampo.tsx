@@ -23,7 +23,11 @@ interface LineasCampoProps {
   mostrarEscudo?: boolean;
   mostrarValla?: boolean;
   ventana?: VentanaRecorte;
-  rotado180?: boolean;
+  /**
+   * El largo va al revés: con «Girar 180°» y con medio campo o tercio girados en horizontal
+   * (ver `geometriaCampo`). En el ancho las líneas son simétricas y no hace falta invertir.
+   */
+  invertirLargo?: boolean;
 }
 
 const CENTRO_U = ANCHO_CAMPO_M / 2;
@@ -57,18 +61,18 @@ const MONOGRAMA = {
   alto: 2 * RADIO_CENTRAL * 0.78,
 } as const;
 
-function aplicarRotacion(p: PuntoCampo, rotado180: boolean): PuntoCampo {
-  return rotado180 ? { u: p.u, v: LARGO_CAMPO_M - p.v } : p;
+function aplicarRotacion(p: PuntoCampo, invertirLargo: boolean): PuntoCampo {
+  return invertirLargo ? { u: p.u, v: LARGO_CAMPO_M - p.v } : p;
 }
 
-function mapear(p: PuntoCampo, orientacion: Orientacion, rotado180: boolean): { x: number; y: number } {
-  const pr = aplicarRotacion(p, rotado180);
+function mapear(p: PuntoCampo, orientacion: Orientacion, invertirLargo: boolean): { x: number; y: number } {
+  const pr = aplicarRotacion(p, invertirLargo);
   return orientacion === 'vertical' ? { x: pr.u, y: pr.v } : { x: pr.v, y: pr.u };
 }
 
 /** Un `<circle>` se coloca con cx/cy: con x/y (lo que da `mapear`) se queda en la esquina (0, 0). */
-function centroDeCirculo(p: PuntoCampo, orientacion: Orientacion, rotado180: boolean): { cx: number; cy: number } {
-  const { x, y } = mapear(p, orientacion, rotado180);
+function centroDeCirculo(p: PuntoCampo, orientacion: Orientacion, invertirLargo: boolean): { cx: number; cy: number } {
+  const { x, y } = mapear(p, orientacion, invertirLargo);
   return { cx: x, cy: y };
 }
 
@@ -83,10 +87,10 @@ function rectUV(u0: number, v0: number, du: number, dv: number, orientacion: Ori
   return orientacion === 'vertical' ? { x: u0, y: v0, width: du, height: dv } : { x: v0, y: u0, width: dv, height: du };
 }
 
-function aRuta(puntos: PuntoCampo[], orientacion: Orientacion, rotado180: boolean, cerrar = false): string {
+function aRuta(puntos: PuntoCampo[], orientacion: Orientacion, invertirLargo: boolean, cerrar = false): string {
   if (puntos.length === 0) return '';
   const partes = puntos.map((p, i) => {
-    const { x, y } = mapear(p, orientacion, rotado180);
+    const { x, y } = mapear(p, orientacion, invertirLargo);
     return `${i === 0 ? 'M' : 'L'} ${x.toFixed(2)} ${y.toFixed(2)}`;
   });
   return partes.join(' ') + (cerrar ? ' Z' : '');
@@ -136,12 +140,13 @@ export const LineasCampo = forwardRef<SVGSVGElement, LineasCampoProps>(function 
     mostrarEscudo = true,
     mostrarValla = true,
     ventana = VENTANA_CAMPO_COMPLETO,
-    rotado180 = false,
+    invertirLargo = false,
   },
   ref,
 ) {
   const rango = ventana.hasta - ventana.desde || 100;
-  const origenV = (ventana.desde / 100) * LARGO_CAMPO_M;
+  // El recorte es sobre los datos: con el largo invertido, el extremo de ataque queda al principio.
+  const origenV = ((invertirLargo ? 100 - ventana.hasta : ventana.desde) / 100) * LARGO_CAMPO_M;
   const alturaV = (rango / 100) * LARGO_CAMPO_M;
   const viewBox =
     orientacion === 'vertical' ? `0 ${origenV} ${ANCHO_CAMPO_M} ${alturaV}` : `${origenV} 0 ${alturaV} ${ANCHO_CAMPO_M}`;
@@ -332,10 +337,10 @@ export const LineasCampo = forwardRef<SVGSVGElement, LineasCampoProps>(function 
           );
         })()}
 
-      <path d={aRuta(geometria.perimetro, orientacion, rotado180, true)} {...trazo} />
-      <path d={aRuta(geometria.medioCampo, orientacion, rotado180)} {...trazo} />
-      <path d={aRuta(geometria.circuloCentral, orientacion, rotado180, true)} {...trazo} />
-      <circle {...centroDeCirculo({ u: CENTRO_U, v: CENTRO_V }, orientacion, rotado180)} r={puntoRadio} fill={COLOR.campo.marcaPunto} fillOpacity={OPACIDAD.marcaPunto} />
+      <path d={aRuta(geometria.perimetro, orientacion, invertirLargo, true)} {...trazo} />
+      <path d={aRuta(geometria.medioCampo, orientacion, invertirLargo)} {...trazo} />
+      <path d={aRuta(geometria.circuloCentral, orientacion, invertirLargo, true)} {...trazo} />
+      <circle {...centroDeCirculo({ u: CENTRO_U, v: CENTRO_V }, orientacion, invertirLargo)} r={puntoRadio} fill={COLOR.campo.marcaPunto} fillOpacity={OPACIDAD.marcaPunto} />
 
       {/*
         Sin `transform`: solo se coloca, nunca se gira, así que queda derecho en
@@ -348,8 +353,8 @@ export const LineasCampo = forwardRef<SVGSVGElement, LineasCampoProps>(function 
       {mostrarEscudo && (
         <image
           href={MONOGRAMA.ruta}
-          x={mapear({ u: CENTRO_U, v: CENTRO_V }, orientacion, rotado180).x - MONOGRAMA.cruceX * MONOGRAMA.alto * MONOGRAMA.proporcion}
-          y={mapear({ u: CENTRO_U, v: CENTRO_V }, orientacion, rotado180).y - MONOGRAMA.cruceY * MONOGRAMA.alto}
+          x={mapear({ u: CENTRO_U, v: CENTRO_V }, orientacion, invertirLargo).x - MONOGRAMA.cruceX * MONOGRAMA.alto * MONOGRAMA.proporcion}
+          y={mapear({ u: CENTRO_U, v: CENTRO_V }, orientacion, invertirLargo).y - MONOGRAMA.cruceY * MONOGRAMA.alto}
           width={MONOGRAMA.alto * MONOGRAMA.proporcion}
           height={MONOGRAMA.alto}
           preserveAspectRatio="none"
@@ -360,15 +365,15 @@ export const LineasCampo = forwardRef<SVGSVGElement, LineasCampoProps>(function 
 
       {[geometria.inicio, geometria.fin].map((extremo, i) => (
         <g key={i}>
-          <path d={aRuta(extremo.areaGrande, orientacion, rotado180, true)} {...trazo} />
-          <path d={aRuta(extremo.areaChica, orientacion, rotado180, true)} {...trazo} />
-          <path d={aRuta(extremo.arco, orientacion, rotado180)} {...trazo} />
-          <circle {...centroDeCirculo(extremo.puntoPenal, orientacion, rotado180)} r={puntoRadio} fill={COLOR.campo.marcaPunto} fillOpacity={OPACIDAD.marcaPunto} />
+          <path d={aRuta(extremo.areaGrande, orientacion, invertirLargo, true)} {...trazo} />
+          <path d={aRuta(extremo.areaChica, orientacion, invertirLargo, true)} {...trazo} />
+          <path d={aRuta(extremo.arco, orientacion, invertirLargo)} {...trazo} />
+          <circle {...centroDeCirculo(extremo.puntoPenal, orientacion, invertirLargo)} r={puntoRadio} fill={COLOR.campo.marcaPunto} fillOpacity={OPACIDAD.marcaPunto} />
         </g>
       ))}
 
       {geometria.esquinas.map((arco, i) => (
-        <path key={i} d={aRuta(arco, orientacion, rotado180)} {...trazo} />
+        <path key={i} d={aRuta(arco, orientacion, invertirLargo)} {...trazo} />
       ))}
     </svg>
   );

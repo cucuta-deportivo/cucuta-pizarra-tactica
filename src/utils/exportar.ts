@@ -1,9 +1,9 @@
 import { FORMATO_RESPALDO, type Respaldo } from '../data/sincronizacion/migrar';
 import { COLOR, GROSOR, OPACIDAD, SOMBRA_FICHA_OFFSET_PX } from '../tokens';
-import type { Alineacion, Balon, Formacion, Jugador, JugadorEnCampo, JugadorRival, ObjetoCampo, Orientacion, PaletaRival } from '../types';
+import type { Alineacion, Balon, Formacion, Jugador, JugadorEnCampo, JugadorRival, ObjetoCampo, PaletaRival } from '../types';
 import { posicionEfectivaBalon } from './balon';
 import { COLORES_OBJETO, DIAMETRO_BALON_PX, PALETA_RIVAL } from './constantes';
-import { porcentajeAPixeles } from './coordenadas';
+import { datosAPantalla, type GeometriaCampo } from './coordenadas';
 import { cargarFuentesBarlow } from './fuentes';
 import { esDeUnaVersionMasNueva } from './formatoAlineacion';
 import { obtenerIniciales } from './jugador';
@@ -52,7 +52,8 @@ export interface DatosExportacion {
   canvasDibujo: HTMLCanvasElement | null;
   anchoContenedor: number;
   altoContenedor: number;
-  orientacion: Orientacion;
+  /** La de la pantalla (recorte, giro e inversiones): el PNG y el PDF salen como se ve. */
+  geometria: GeometriaCampo;
   nombreClub?: string;
   /** Nombre de la categoría de la alineación ("Sub-17"). Sin ella, el encabezado no la pone. */
   categoria?: string | null;
@@ -187,10 +188,10 @@ function dibujarJugadorEnLienzo(
   ancho: number,
   alto: number,
   offsetY: number,
-  orientacion: Orientacion,
+  geometria: GeometriaCampo,
   foto?: HTMLImageElement,
 ): void {
-  const punto = porcentajeAPixeles({ x: titular.x, y: titular.y }, { ancho, alto }, orientacion);
+  const punto = datosAPantalla({ x: titular.x, y: titular.y }, { ancho, alto }, geometria);
   const cx = punto.x;
   const cy = punto.y + offsetY;
   const radio = 20;
@@ -308,7 +309,7 @@ function conSombra(ctx: CanvasRenderingContext2D, desplazamiento: number, desenf
  * Espejo en canvas de `IconoObjeto`: mismas figuras en su caja de 32×32,
  * centradas en el punto del objeto y giradas como en pantalla.
  */
-function dibujarObjetoEnLienzo(ctx: CanvasRenderingContext2D, objeto: ObjetoCampo, cx: number, cy: number): void {
+function dibujarObjetoEnLienzo(ctx: CanvasRenderingContext2D, objeto: ObjetoCampo, cx: number, cy: number, giroGrados: number): void {
   const color = COLORES_OBJETO[objeto.color];
   const trazo = '#00000066';
   const lado = 28 * ESCALA_FICHAS;
@@ -332,7 +333,7 @@ function dibujarObjetoEnLienzo(ctx: CanvasRenderingContext2D, objeto: ObjetoCamp
 
   conSombra(ctx, 2, 3, 0.5, () => {
     ctx.translate(cx, cy);
-    ctx.rotate((objeto.rotacion * Math.PI) / 180);
+    ctx.rotate(((objeto.rotacion + giroGrados) * Math.PI) / 180);
     ctx.scale(lado / 32, lado / 32);
     ctx.translate(-16, -16);
     switch (objeto.tipo) {
@@ -596,7 +597,7 @@ function dibujarEncabezado(
 
 async function dibujarCampo(datos: DatosExportacion): Promise<HTMLCanvasElement> {
   const {
-    alineacion, formacion, obtenerJugador, svgCampo, canvasDibujo, anchoContenedor, altoContenedor, orientacion, nombreClub, categoria, incluirFotos, incluir,
+    alineacion, formacion, obtenerJugador, svgCampo, canvasDibujo, anchoContenedor, altoContenedor, geometria, nombreClub, categoria, incluirFotos, incluir,
   } = datos;
   const elementos = elementosAExportar(alineacion, incluir);
 
@@ -636,11 +637,19 @@ async function dibujarCampo(datos: DatosExportacion): Promise<HTMLCanvasElement>
   const imagenCampo = await svgAImagen(svgCampo);
   ctx.drawImage(imagenCampo, 0, altoEncabezado, anchoContenedor, altoContenedor);
 
+  // Con medio campo o tercio, lo que queda fuera del recorte cae fuera de la caja: en
+  // pantalla la caja lo oculta; aquí, sin este recorte, se pintaría sobre el encabezado.
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, altoEncabezado, anchoContenedor, altoContenedor);
+  ctx.clip();
+
   // Mismo orden de capas que en pantalla, que lo marca el z-index de Campo.tsx:
   // marcajes y dibujos (sin z-index, los dibujos después), objetos (5), balón
   // suelto (6), rivales (8), nuestros (10) y el balón en posesión (11).
   const aLienzo = (x: number, y: number) => {
-    const punto = porcentajeAPixeles({ x, y }, { ancho: anchoContenedor, alto: altoContenedor }, orientacion);
+    // La misma geometría que la pantalla: con medio campo, tercio o «Girar 180°», cada cosa en su sitio.
+    const punto = datosAPantalla({ x, y }, { ancho: anchoContenedor, alto: altoContenedor }, geometria);
     return { cx: punto.x, cy: punto.y + altoEncabezado };
   };
   const dibujarBalon = (balon: Balon) => {
@@ -659,7 +668,7 @@ async function dibujarCampo(datos: DatosExportacion): Promise<HTMLCanvasElement>
 
   for (const objeto of elementos.objetos) {
     const { cx, cy } = aLienzo(objeto.x, objeto.y);
-    dibujarObjetoEnLienzo(ctx, objeto, cx, cy);
+    dibujarObjetoEnLienzo(ctx, objeto, cx, cy, geometria.giroGrados);
   }
   elementos.balonesSueltos.forEach(dibujarBalon);
 
@@ -673,10 +682,11 @@ async function dibujarCampo(datos: DatosExportacion): Promise<HTMLCanvasElement>
     const jugador = obtenerJugador(titular.jugadorId);
     if (!jugador) continue;
     dibujarJugadorEnLienzo(
-      ctx, jugador, titular, anchoContenedor, altoContenedor, altoEncabezado, orientacion, fotos.get(titular.jugadorId),
+      ctx, jugador, titular, anchoContenedor, altoContenedor, altoEncabezado, geometria, fotos.get(titular.jugadorId),
     );
   }
   elementos.balonesEnPosesion.forEach(dibujarBalon);
+  ctx.restore();
 
   return lienzo;
 }

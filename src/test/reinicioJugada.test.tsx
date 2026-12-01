@@ -5,6 +5,7 @@ import { ControlesReproduccion } from '../components/pizarra/ControlesReproducci
 import { CapaReproduccion } from '../components/campo/CapaReproduccion';
 import { CapaDibujo } from '../components/pizarra/CapaDibujo';
 import { EscalaCampoProvider, type EscalaCampo } from '../hooks/useCampoEscala';
+import { geometriaCampo } from '../utils/coordenadas';
 import { useFrameEnReproduccion } from '../hooks/useFrameEnReproduccion';
 import { useAlineacionStore } from '../store/alineacionStore';
 import { usePlantillaStore } from '../store/plantillaStore';
@@ -70,6 +71,8 @@ const ESCALA: EscalaCampo = {
   orientacion: 'horizontal',
   aPixeles: (p) => ({ x: p.x * 10, y: p.y * 6.5 }),
   aPorcentaje: (x, y) => ({ x: x / 10, y: y / 6.5 }),
+  cajaAPorcentaje: (p) => ({ x: p.x / 10, y: p.y / 6.5 }),
+  geometria: geometriaCampo('horizontal', 'completo', false),
 };
 
 function Campo() {

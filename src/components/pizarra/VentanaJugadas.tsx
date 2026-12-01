@@ -8,6 +8,7 @@ import { Boton } from '../ui/Boton';
 import { Toast } from '../ui/Toast';
 import { AreaDiferida, CampoDiferido, soltarFoco } from './CampoDiferido';
 import { MiniaturaFase } from './MiniaturaFase';
+import { RepertorioClub } from './RepertorioClub';
 import { enKB, PESO_AVISO, PESO_TOPE, porcentajeOcupado } from '../../utils/pesoAlineacion';
 import type { SecuenciaTactica } from '../../types';
 
@@ -49,7 +50,12 @@ export function VentanaJugadas({ abierto, onCerrar }: Props) {
   const iniciarGrabacion = useReproduccionStore((s) => s.iniciarGrabacion);
   const desactivarModoTrayectoria = usePizarraCampoStore((s) => s.desactivarModoTrayectoria);
   const paletaRival = useAlineacionStore((s) => s.historial.presente.rival?.paleta ?? 'blanco');
+  // Para las miniaturas del repertorio: sin rival, el del repertorio (así se verá al usar la jugada).
+  const paletaDelRival = useAlineacionStore((s) => s.historial.presente.rival?.paleta ?? null);
+  const usarJugadaDelRepertorio = useAlineacionStore((s) => s.usarJugadaDelRepertorio);
   const toasts = useUiStore((s) => s.toasts);
+  // F5.4c: la ventana enseña las jugadas de la alineación o el repertorio del club.
+  const [enRepertorio, setEnRepertorio] = useState(false);
   const [confirmandoBorrar, setConfirmandoBorrar] = useState<string | null>(null);
   // Descripciones desplegadas. Se quedan abiertas hasta cerrar la ventana: si se plegaran al salir
   // del campo, la fila encogería entre el toque y el clic y el botón tocado se movería.
@@ -60,6 +66,7 @@ export function VentanaJugadas({ abierto, onCerrar }: Props) {
     setAbiertoAntes(abierto);
     setConDescripcionAbierta(new Set());
     setConfirmandoBorrar(null);
+    setEnRepertorio(false);
   }
 
   if (!abierto) return null;
@@ -90,7 +97,19 @@ export function VentanaJugadas({ abierto, onCerrar }: Props) {
     ) : undefined;
 
   return (
-    <Modal abierto={abierto} onCerrar={onCerrar} titulo="🎬 Jugadas" ancho="lg" pie={pie}>
+    <Modal abierto={abierto} onCerrar={onCerrar} titulo={enRepertorio ? '📚 Repertorio del club' : '🎬 Jugadas'} ancho="lg" pie={pie}>
+      {enRepertorio ? (
+        <RepertorioClub
+          deshabilitado={soloLectura || llena}
+          paletaRival={paletaDelRival}
+          onVolver={() => setEnRepertorio(false)}
+          onUsar={(jugada, repertorio) => {
+            pararTodo();
+            usarJugadaDelRepertorio(jugada, repertorio);
+            onCerrar();
+          }}
+        />
+      ) : (
       <div className="flex flex-col gap-4">
         {/* Espacio de la alineación: porcentaje y barra. Los KB, solo en el texto emergente (lo ve quien usa el PC). */}
         <div title={`${enKB(peso)} KB de ${enKB(PESO_TOPE)} KB (el servidor admite 1 MB)`}>
@@ -143,6 +162,9 @@ export function VentanaJugadas({ abierto, onCerrar }: Props) {
             title="Jugada nueva grabando: cada movimiento en el campo crea una fase"
           >
             ⏺ Grabar jugada nueva
+          </Boton>
+          <Boton tamano="md" variante="secundario" onClick={() => setEnRepertorio(true)} title="Las 14 jugadas del club, para usarlas con tus jugadores">
+            📚 Repertorio del club
           </Boton>
         </div>
 
@@ -290,6 +312,7 @@ export function VentanaJugadas({ abierto, onCerrar }: Props) {
           </ul>
         )}
       </div>
+      )}
     </Modal>
   );
 }

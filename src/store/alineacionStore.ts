@@ -1746,15 +1746,19 @@ export const useAlineacionStore = create<AlineacionState>((set, get) => {
         const j = buscar(id);
         return j ? [j.dorsal, j.apellido || j.nombre].filter((parte) => parte !== null && parte !== '').join(' ') : 'otro jugador';
       };
+      const puestoDe = (fichaId: string) => repertorio.fichas.find((f) => f.id === fichaId)?.posicion ?? '?';
       const otros = asignaciones
-        .filter((a) => a.como === 'parecido' || a.como === 'cercano' || a.como === 'banquillo')
+        .filter((a) => a.como === 'parecido' || a.como === 'cercano')
+        .map((a) => `${puestoDe(a.fichaId)}: ${quien(a.jugadorId)} (${a.posicionJugador})`);
+      const delBanquillo = asignaciones
+        .filter((a) => a.como === 'banquillo')
         .map((a) => {
-          const ficha = repertorio.fichas.find((f) => f.id === a.fichaId);
-          const desde = a.como === 'banquillo' ? ', del banquillo' : ` (${a.posicionJugador})`;
-          return `${ficha?.posicion ?? '?'}: ${quien(a.jugadorId)}${desde}`;
+          const puesto = puestoDe(a.fichaId);
+          return `${puesto}: ${quien(a.jugadorId)}${a.posicionJugador !== puesto ? ` (${a.posicionJugador})` : ''}`;
         });
       const partes = [`«${jugada.nombre}» añadida a tus jugadas.`];
       if (otros.length > 0) partes.push(`Hacen otro puesto: ${otros.join('; ')}.`);
+      if (delBanquillo.length > 0) partes.push(`Entran del banquillo: ${delBanquillo.join('; ')}.`);
       if (genericas.length > 0) {
         const puestosSinJugador = genericas.map((g) => g.ficha.posicion).join(', ');
         partes.push(`Sin jugador para ${puestosSinJugador}: quedan como fichas genéricas. Cámbialas con «Cambiar por…».`);
@@ -1763,7 +1767,7 @@ export const useAlineacionStore = create<AlineacionState>((set, get) => {
         tipo: 'info',
         mensaje: partes.join(' '),
         // Si hay algo que revisar, el aviso se queda hasta que se cierre.
-        fijo: otros.length > 0 || genericas.length > 0,
+        fijo: otros.length > 0 || delBanquillo.length > 0 || genericas.length > 0,
         accion: { etiqueta: 'Deshacer', ejecutar: () => get().deshacer() },
       });
     },

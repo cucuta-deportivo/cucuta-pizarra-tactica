@@ -113,7 +113,8 @@ describe('usar una jugada del repertorio', () => {
     estado().usarJugadaDelRepertorio(jugada('Contraataque normal'), repertorio);
     expect(doc().jugadoresPersonalizados).toHaveLength(0);
     expect(doc().secuencia!.frames.at(-2)!.titulares.some((t) => t.jugadorId === 'test-13')).toBe(true);
-    expect(ultimoAviso()!.mensaje).toContain('Hacen otro puesto: DC: 13 Apellido13, del banquillo.');
+    expect(ultimoAviso()!.mensaje).toContain('Entran del banquillo: DC: 13 Apellido13 (SD).');
+    expect(ultimoAviso()!.mensaje).not.toContain('Hacen otro puesto');
   });
 
   it('de solo lectura, no hace nada', () => {

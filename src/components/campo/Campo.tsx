@@ -748,7 +748,7 @@ export const Campo = forwardRef<CampoHandle>(function Campo(_props, ref) {
 
             <CapaCuadricula
               cuadricula={documento.cuadricula}
-              orientacion={geometria.orientacion}
+              geometria={geometria}
               interactiva={!modoDibujoActivo && !modoObjetoActivo && documento.cuadricula.preset !== 'off'}
               onPintarCelda={pintarCelda}
             />

@@ -37,7 +37,7 @@ describe('monograma en el círculo central', () => {
     ['vertical', true, { x: 34, y: 52.5 }],
     ['horizontal', true, { x: 52.5, y: 34 }],
   ])('en %s (girado 180°: %s) el cruce de sus barras cae en el punto central', (orientacion, rotado180, centro) => {
-    const { container } = render(<LineasCampo orientacion={orientacion} rotado180={rotado180} />);
+    const { container } = render(<LineasCampo orientacion={orientacion} invertirLargo={rotado180} />);
     const cruce = puntoDelOriginal(monograma(container), CRUCE.x, CRUCE.y);
     expect(cruce.x).toBeCloseTo(centro.x, 6);
     expect(cruce.y).toBeCloseTo(centro.y, 6);
@@ -46,7 +46,7 @@ describe('monograma en el círculo central', () => {
   it('siempre derecho: sin giro propio ni de un grupo que lo envuelva', () => {
     for (const orientacion of ['vertical', 'horizontal'] as const) {
       for (const rotado180 of [false, true]) {
-        const { container, unmount } = render(<LineasCampo orientacion={orientacion} rotado180={rotado180} />);
+        const { container, unmount } = render(<LineasCampo orientacion={orientacion} invertirLargo={rotado180} />);
         const imagen = monograma(container);
         expect(imagen.getAttribute('transform')).toBeNull();
         expect(imagen.parentElement?.tagName.toLowerCase()).toBe('svg');

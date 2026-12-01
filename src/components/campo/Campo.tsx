@@ -36,10 +36,10 @@ import { useReproduccionStore } from '../../store/reproduccionStore';
 import { useUiStore } from '../../store/uiStore';
 import { numeroRivalDeZona, obtenerFormacion } from '../../data/formaciones';
 import type { ColorObjeto, Orientacion, Posicion, PuntoNormalizado, TipoObjeto, ZonaFormacion } from '../../types';
-import { ANCHO_CAMPO_M, COLORES_OBJETO, LARGO_CAMPO_M, PAUSA_GRABACION_MS, RADIO_ZONA_PX } from '../../utils/constantes';
+import { ANCHO_CAMPO_M, COLORES_OBJETO, PAUSA_GRABACION_MS, RADIO_ZONA_PX } from '../../utils/constantes';
 import { posicionEfectivaBalon } from '../../utils/balon';
 import { muestrearRuta, puntosDeControl, segmentoEnPunto, trayectoriaDe } from '../../utils/trayectorias';
-import { pixelesAPorcentaje, VENTANA_CAMPO_COMPLETO, type VentanaRecorte } from '../../utils/coordenadas';
+import { geometriaCampo, medidasCampo } from '../../utils/coordenadas';
 import {
   generarPuntosFila,
   generarPuntosRejilla,
@@ -233,12 +233,6 @@ function crearCoordinateGetter(pasoX: number, pasoY: number): KeyboardCoordinate
   };
 }
 
-function calcularVentana(vista: 'completo' | 'medio' | 'tercio'): VentanaRecorte {
-  if (vista === 'medio') return { desde: 50, hasta: 100 };
-  if (vista === 'tercio') return { desde: 200 / 3, hasta: 100 };
-  return VENTANA_CAMPO_COMPLETO;
-}
-
 type DatosArrastreCampo =
   | DatosArrastreJugador
   | DatosArrastreObjeto
@@ -330,17 +324,19 @@ export const Campo = forwardRef<CampoHandle>(function Campo(_props, ref) {
     return () => observador.disconnect();
   }, []);
 
-  const ventana = useMemo(() => calcularVentana(documento.cancha.vista), [documento.cancha.vista]);
-  const fraccionVentana = (ventana.hasta - ventana.desde) / 100;
-  const ratioAncho = orientacion === 'vertical' ? ANCHO_CAMPO_M : LARGO_CAMPO_M * fraccionVentana;
-  const ratioAlto = orientacion === 'vertical' ? LARGO_CAMPO_M * fraccionVentana : ANCHO_CAMPO_M;
+  // Cómo se dibuja: recorte de la vista, «Girar 180°» y, en horizontal, medio campo y tercio girados (F5.6).
+  const geometria = useMemo(
+    () => geometriaCampo(orientacion, documento.cancha.vista, documento.cancha.rotado180),
+    [orientacion, documento.cancha.vista, documento.cancha.rotado180],
+  );
+  const { ancho: ratioAncho, alto: ratioAlto } = medidasCampo(geometria);
   const dimensionesCampo = useMemo(() => {
     if (disponible.ancho === 0 || disponible.alto === 0) return { ancho: 0, alto: 0 };
     const escalaFit = Math.min(disponible.ancho / ratioAncho, disponible.alto / ratioAlto);
     return { ancho: ratioAncho * escalaFit, alto: ratioAlto * escalaFit };
   }, [disponible, ratioAncho, ratioAlto]);
 
-  const escala = useProveerEscalaCampo(orientacion, ventana, documento.cancha.rotado180);
+  const escala = useProveerEscalaCampo(geometria);
 
   const svgRef = useRef<SVGSVGElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -348,7 +344,7 @@ export const Campo = forwardRef<CampoHandle>(function Campo(_props, ref) {
   useImperativeHandle(ref, () => ({
     obtenerElementosExportacion: () => {
       if (!svgRef.current) return null;
-      return { svg: svgRef.current, canvas: canvasRef.current, ancho: dimensionesCampo.ancho, alto: dimensionesCampo.alto, orientacion };
+      return { svg: svgRef.current, canvas: canvasRef.current, ancho: dimensionesCampo.ancho, alto: dimensionesCampo.alto, orientacion: geometria.orientacion };
     },
   }));
 
@@ -600,7 +596,8 @@ export const Campo = forwardRef<CampoHandle>(function Campo(_props, ref) {
     function posicionTrasArrastre(basePctX: number, basePctY: number) {
       const basePx = escala.aPixeles({ x: basePctX, y: basePctY });
       const finalPx = { x: basePx.x + evento.delta.x, y: basePx.y + evento.delta.y };
-      return pixelesAPorcentaje(finalPx, { ancho: escala.ancho, alto: escala.alto }, orientacion, ventana);
+      // Por la escala, como todo lo demás: así también cuenta «Girar 180°» (antes se saltaba el volteo).
+      return escala.cajaAPorcentaje(finalPx);
     }
 
     if (datos.tipoArrastre === 'objeto') {
@@ -701,7 +698,7 @@ export const Campo = forwardRef<CampoHandle>(function Campo(_props, ref) {
         };
       }
       const puntoFinalPx = { x: basePx.x + evento.delta.x, y: basePx.y + evento.delta.y };
-      const punto = pixelesAPorcentaje(puntoFinalPx, { ancho: escala.ancho, alto: escala.alto }, orientacion, ventana);
+      const punto = escala.cajaAPorcentaje(puntoFinalPx);
       // Soltado sobre una zona fantasma libre: la ocupa si es de su posición (lo decide el store).
       const zonaSoltada = zonaBajoPunto(zonasVacias, puntoFinalPx, escala.aPixeles, RADIO_ZONA_PX)?.id;
       if (origen === 'campo') moverJugador(jugadorId, punto.x, punto.y, zonaSoltada);
@@ -740,18 +737,18 @@ export const Campo = forwardRef<CampoHandle>(function Campo(_props, ref) {
         <EscalaCampoProvider value={escala}>
           <ZonaCampoDroppable contenedorRef={escala.contenedorRef} ancho={dimensionesCampo.ancho} alto={dimensionesCampo.alto}>
             <LineasCampo
-              orientacion={orientacion}
+              orientacion={geometria.orientacion}
               ref={svgRef}
               tema={documento.cancha.tema}
               mostrarEscudo={documento.cancha.mostrarEscudo}
               mostrarValla={documento.cancha.mostrarValla}
-              ventana={ventana}
-              rotado180={documento.cancha.rotado180}
+              ventana={geometria.ventana}
+              invertirLargo={geometria.invertirLargo}
             />
 
             <CapaCuadricula
               cuadricula={documento.cuadricula}
-              orientacion={orientacion}
+              orientacion={geometria.orientacion}
               interactiva={!modoDibujoActivo && !modoObjetoActivo && documento.cuadricula.preset !== 'off'}
               onPintarCelda={pintarCelda}
             />

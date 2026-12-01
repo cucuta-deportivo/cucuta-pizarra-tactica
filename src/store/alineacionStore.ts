@@ -50,6 +50,8 @@ import { destinoDeTrayectoria, trayectoriaDe } from '../utils/trayectorias';
 import { DURACION_MAXIMA_MS, DURACION_MINIMA_MS } from '../utils/interpolacion';
 import { useUiStore } from './uiStore';
 import { usePlantillaStore } from './plantillaStore';
+import type { JugadaRepertorio, Repertorio } from '../data/repertorio';
+import { candidatosDeLaAlineacion, emparejarPuestos, fichaGenerica, jugadaDesdeRepertorio, puestosDeLaJugada } from '../utils/repertorio';
 import type {
   CuadriculaCampo,
   EquipoRival,
@@ -596,6 +598,11 @@ interface AlineacionState {
   renombrarJugada: (id: string, nombre: string) => void;
   describirJugada: (id: string, descripcion: string) => void;
   duplicarJugada: (id: string) => void;
+  /**
+   * F5.4c: copia una jugada del repertorio del club como una jugada más, con los
+   * jugadores de esta alineación (cada ficha, a quien hace su puesto) y la abre.
+   */
+  usarJugadaDelRepertorio: (jugada: JugadaRepertorio, repertorio: Repertorio) => void;
   borrarJugada: (id: string) => void;
   agregarFrame: () => void;
   /** Cierra un frame con lo que hay en pantalla sin tocar el activo (modo grabación). */
@@ -1679,6 +1686,86 @@ export const useAlineacionStore = create<AlineacionState>((set, get) => {
         // Si la abierta iba detrás de la original, ahora va detrás de la copia.
         if (doc.secuencia && (doc.secuencia.posicion ?? 0) > indice) doc.secuencia.posicion = (doc.secuencia.posicion ?? 0) + 1;
       }, 'Jugada duplicada'), 'jugadas');
+    },
+
+    usarJugadaDelRepertorio: (jugada, repertorio) => {
+      if (get().alineacionSoloLectura) {
+        avisarSoloLectura();
+        return;
+      }
+      const presente = get().historial.presente;
+      const buscar = usePlantillaStore.getState().obtenerPorId;
+      // Los de la alineación son los de la pizarra (con una jugada abierta, el campo enseña su fase).
+      const titulares = presente.secuencia?.pizarra?.titulares ?? presente.titulares;
+      const { campo, banquillo } = candidatosDeLaAlineacion(titulares, presente.banquillo, obtenerFormacion(presente.formacionId), buscar);
+      const puestos = puestosDeLaJugada(repertorio.fichas, obtenerFormacion(repertorio.formacionId));
+      const { asignaciones, sinJugador } = emparejarPuestos(puestos, campo, banquillo, presente.formacionId === repertorio.formacionId);
+
+      // Puestos sin nadie, ni en el banquillo: fichas genéricas con su número y su puesto, como en el repertorio.
+      const genericas = sinJugador.flatMap((fichaId) => {
+        const ficha = repertorio.fichas.find((f) => f.id === fichaId);
+        return ficha ? [{ ficha, jugador: fichaGenerica(ficha, get().categoriaId) }] : [];
+      });
+      const jugadorDeFicha = new Map<string, { jugadorId: string; zonaOrigenId?: string; esCapitan?: boolean }>();
+      for (const a of asignaciones) jugadorDeFicha.set(a.fichaId, { jugadorId: a.jugadorId, zonaOrigenId: a.zonaOrigenId, esCapitan: a.esCapitan });
+      for (const g of genericas) jugadorDeFicha.set(g.ficha.id, { jugadorId: g.jugador.id });
+      const dorsalDe = (id: string) => buscar(id)?.dorsal ?? genericas.find((g) => g.jugador.id === id)?.jugador.dorsal;
+      const nueva = jugadaDesdeRepertorio(jugada, repertorio, jugadorDeFicha, dorsalDe);
+
+      let hecho = false;
+      crecer(() => {
+        hecho = mutar((doc) => {
+          // La que estaba abierta vuelve a su sitio; la nueva va al final de la lista y se abre.
+          cerrarAbiertaEn(doc);
+          doc.jugadoresPersonalizados.push(...genericas.map((g) => g.jugador));
+          // La jugada trae al rival: si no está a la vista, se activa. No se mueve a nadie
+          // de la pizarra (con una jugada abierta, F5.3 nunca recoloca solo).
+          if (!doc.rival) {
+            doc.rival = {
+              nombre: 'Rival',
+              formacionId: repertorio.rival.formacionId,
+              paleta: repertorio.rival.paleta,
+              jugadores: [],
+              visible: true,
+              modoVista: 'ambos',
+            };
+          } else {
+            doc.rival.visible = true;
+            if (doc.rival.modoVista === 'solo_nosotros') doc.rival.modoVista = 'ambos';
+          }
+          doc.jugadas.push(nueva);
+          abrirEnPosicionEn(doc, doc.jugadas.length - 1);
+        }, `Jugada «${jugada.nombre}» del repertorio`);
+        // Usarla es editar: se guarda, y lo guardado ya tiene esta jugada abierta.
+        if (hecho) aperturaSinGuardar = false;
+      }, 'jugadas');
+      if (!hecho) return;
+
+      // El aviso dice qué puestos hace otro jugador y qué fichas quedaron genéricas.
+      const quien = (id: string) => {
+        const j = buscar(id);
+        return j ? [j.dorsal, j.apellido || j.nombre].filter((parte) => parte !== null && parte !== '').join(' ') : 'otro jugador';
+      };
+      const otros = asignaciones
+        .filter((a) => a.como === 'parecido' || a.como === 'cercano' || a.como === 'banquillo')
+        .map((a) => {
+          const ficha = repertorio.fichas.find((f) => f.id === a.fichaId);
+          const desde = a.como === 'banquillo' ? ', del banquillo' : ` (${a.posicionJugador})`;
+          return `${ficha?.posicion ?? '?'}: ${quien(a.jugadorId)}${desde}`;
+        });
+      const partes = [`«${jugada.nombre}» añadida a tus jugadas.`];
+      if (otros.length > 0) partes.push(`Hacen otro puesto: ${otros.join('; ')}.`);
+      if (genericas.length > 0) {
+        const puestosSinJugador = genericas.map((g) => g.ficha.posicion).join(', ');
+        partes.push(`Sin jugador para ${puestosSinJugador}: quedan como fichas genéricas. Cámbialas con «Cambiar por…».`);
+      }
+      useUiStore.getState().mostrarToast({
+        tipo: 'info',
+        mensaje: partes.join(' '),
+        // Si hay algo que revisar, el aviso se queda hasta que se cierre.
+        fijo: otros.length > 0 || genericas.length > 0,
+        accion: { etiqueta: 'Deshacer', ejecutar: () => get().deshacer() },
+      });
     },
 
     pesoAlineacion: () => pesoActual(),

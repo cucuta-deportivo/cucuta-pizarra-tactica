@@ -107,6 +107,16 @@ describe('usar una jugada del repertorio', () => {
     expect(ultimoAviso()!.mensaje).toContain('Sin jugador para LD, EI: quedan como fichas genéricas.');
   });
 
+  it('en una alineación sin jugadores, la jugada queda entera con fichas genéricas y el aviso lo resume', () => {
+    estado().nuevaAlineacion('Vacía');
+    estado().usarJugadaDelRepertorio(jugada('Tiro libre a favor · frontal'), repertorio);
+    expect(doc().jugadoresPersonalizados).toHaveLength(11);
+    expect(doc().secuencia!.frames[0]!.titulares).toHaveLength(11);
+    expect(ultimoAviso()!.mensaje).toBe(
+      '«Tiro libre a favor · frontal» añadida a tus jugadas. Esta alineación no tiene jugadores: la jugada queda con fichas genéricas (número y puesto). Cámbialas por los tuyos con «Cambiar por…».',
+    );
+  });
+
   it('primero el banquillo: el SD hace de DC y el aviso lo dice', () => {
     alineacion433(['DC-9']);
     estado().enviarABanquillo('test-13');

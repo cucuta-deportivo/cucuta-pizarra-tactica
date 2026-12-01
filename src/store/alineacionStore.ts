@@ -1759,7 +1759,9 @@ export const useAlineacionStore = create<AlineacionState>((set, get) => {
       const partes = [`«${jugada.nombre}» añadida a tus jugadas.`];
       if (otros.length > 0) partes.push(`Hacen otro puesto: ${otros.join('; ')}.`);
       if (delBanquillo.length > 0) partes.push(`Entran del banquillo: ${delBanquillo.join('; ')}.`);
-      if (genericas.length > 0) {
+      if (asignaciones.length === 0) {
+        partes.push('Esta alineación no tiene jugadores: la jugada queda con fichas genéricas (número y puesto). Cámbialas por los tuyos con «Cambiar por…».');
+      } else if (genericas.length > 0) {
         const puestosSinJugador = genericas.map((g) => g.ficha.posicion).join(', ');
         partes.push(`Sin jugador para ${puestosSinJugador}: quedan como fichas genéricas. Cámbialas con «Cambiar por…».`);
       }

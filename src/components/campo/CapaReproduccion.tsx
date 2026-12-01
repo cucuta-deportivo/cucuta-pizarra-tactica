@@ -67,7 +67,9 @@ export function CapaReproduccion() {
   const paletaRival = useAlineacionStore((s) => s.historial.presente.rival?.paleta ?? 'blanco');
   const irAFrame = useAlineacionStore((s) => s.irAFrame);
   const obtenerPorId = usePlantillaStore((s) => s.obtenerPorId);
-  const { aPixeles, ancho, alto } = useEscalaCampo();
+  const { aPixeles, ancho, alto, geometria } = useEscalaCampo();
+  // Los ángulos guardados (objetos, giro manual de una ficha) son respecto al campo: con el campo girado, giran con él.
+  const conGiro = (rotacion: number | undefined) => (rotacion === undefined ? undefined : rotacion + geometria.giroGrados);
 
   const reproduciendo = useReproduccionStore((s) => s.reproduciendo);
   const velocidad = useReproduccionStore((s) => s.velocidad);
@@ -188,15 +190,16 @@ export function CapaReproduccion() {
     const origen = frameActual.titulares.find((j) => j.jugadorId === jugadorId);
     if (ruta?.orientacion !== 'seguir-ruta' || !origen) {
       // 'manual': se respeta la rotación guardada, si la hay.
-      return origen?.rotacion;
+      return conGiro(origen?.rotacion);
     }
     const llegada = destino.titulares.find((j) => j.jugadorId === jugadorId);
-    if (!llegada) return origen.rotacion;
+    if (!llegada) return conGiro(origen.rotacion);
 
     const muestreada = muestrearRuta(puntosDeControl(origen, ruta.nodos, llegada), ruta.interpolacion);
-    if (muestreada.longitud === 0) return origen.rotacion;
+    if (muestreada.longitud === 0) return conGiro(origen.rotacion);
     const [antes, despues] = puntosTangente(muestreada, avanceDeRuta(ruta, avance));
-    return anguloEnGrados(aPixeles(antes), aPixeles(despues)) ?? origen.rotacion;
+    // El ángulo de la ruta ya sale en píxeles de pantalla: no lleva el giro.
+    return anguloEnGrados(aPixeles(antes), aPixeles(despues)) ?? conGiro(origen.rotacion);
   }
 
   const estiloEn = (x: number, y: number, zIndex: number) => {
@@ -273,7 +276,7 @@ export function CapaReproduccion() {
 
       {objetos.map((objeto) => (
         <div key={objeto.id} style={estiloEn(objeto.x, objeto.y, 5)}>
-          <IconoObjeto tipo={objeto.tipo} color={COLORES_OBJETO[objeto.color]} rotacion={objeto.rotacion} />
+          <IconoObjeto tipo={objeto.tipo} color={COLORES_OBJETO[objeto.color]} rotacion={conGiro(objeto.rotacion)} />
         </div>
       ))}
 

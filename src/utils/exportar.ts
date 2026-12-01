@@ -309,7 +309,7 @@ function conSombra(ctx: CanvasRenderingContext2D, desplazamiento: number, desenf
  * Espejo en canvas de `IconoObjeto`: mismas figuras en su caja de 32×32,
  * centradas en el punto del objeto y giradas como en pantalla.
  */
-function dibujarObjetoEnLienzo(ctx: CanvasRenderingContext2D, objeto: ObjetoCampo, cx: number, cy: number): void {
+function dibujarObjetoEnLienzo(ctx: CanvasRenderingContext2D, objeto: ObjetoCampo, cx: number, cy: number, giroGrados: number): void {
   const color = COLORES_OBJETO[objeto.color];
   const trazo = '#00000066';
   const lado = 28 * ESCALA_FICHAS;
@@ -333,7 +333,7 @@ function dibujarObjetoEnLienzo(ctx: CanvasRenderingContext2D, objeto: ObjetoCamp
 
   conSombra(ctx, 2, 3, 0.5, () => {
     ctx.translate(cx, cy);
-    ctx.rotate((objeto.rotacion * Math.PI) / 180);
+    ctx.rotate(((objeto.rotacion + giroGrados) * Math.PI) / 180);
     ctx.scale(lado / 32, lado / 32);
     ctx.translate(-16, -16);
     switch (objeto.tipo) {
@@ -668,7 +668,7 @@ async function dibujarCampo(datos: DatosExportacion): Promise<HTMLCanvasElement>
 
   for (const objeto of elementos.objetos) {
     const { cx, cy } = aLienzo(objeto.x, objeto.y);
-    dibujarObjetoEnLienzo(ctx, objeto, cx, cy);
+    dibujarObjetoEnLienzo(ctx, objeto, cx, cy, geometria.giroGrados);
   }
   elementos.balonesSueltos.forEach(dibujarBalon);
 

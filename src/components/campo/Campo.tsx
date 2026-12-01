@@ -807,7 +807,7 @@ export const Campo = forwardRef<CampoHandle>(function Campo(_props, ref) {
                   style={{ left: punto.x, top: punto.y, transform: 'translate(-50%, -50%)', zIndex: 5 }}
                   aria-hidden="true"
                 >
-                  <IconoObjeto tipo={fantasma.tipo} color={COLORES_OBJETO[fantasma.color]} rotacion={fantasma.rotacion} />
+                  <IconoObjeto tipo={fantasma.tipo} color={COLORES_OBJETO[fantasma.color]} rotacion={fantasma.rotacion + geometria.giroGrados} />
                 </div>
               );
             })}
